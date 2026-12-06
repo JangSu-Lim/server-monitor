@@ -1,0 +1,169 @@
+﻿{
+    "_comment": "6_Check-Automation.ps1 이 읽는 점검 대상 정의. 한글이 들어가므로 UTF-8 로 저장한다. ps1 은 ASCII 유지.",
+    "_schedule": "daily | weekly(월) | monthly(1일) | resident",
+    "_status": "ok | warn | fail | missed | pending",
+    "jobs": [
+        {
+            "name": "지표 수집",
+            "task": "ServerMon-Metrics",
+            "schedule": "daily",
+            "at": "07:40",
+            "graceMin": 60,
+            "log": "metrics.log",
+            "ok": "\\[OK metrics\\]",
+            "tail": 40
+        },
+        {
+            "name": "예시: 외부 프로그램 일일 작업",
+            "task": "REPLACE_WITH_TASK_NAME",
+            "schedule": "daily",
+            "at": "09:00",
+            "graceMin": 30,
+            "log": "REPLACE_WITH_EXTERNAL_JOB_LOG_PATH",
+            "ok": "\\[OK\\]",
+            "tail": 60
+        },
+        {
+            "name": "관제 상황판 (상주)",
+            "kind": "resident",
+            "proc": "node.exe",
+            "match": "*server.js*"
+        },
+        {
+            "name": "보안로그 아카이브",
+            "task": "ServerMon-SecLogArchive",
+            "schedule": "weekly",
+            "day": "Sunday",
+            "at": "02:00",
+            "graceMin": 240,
+            "log": "seclog-archive.log",
+            "ok": "collected",
+            "tail": 60
+        },
+        {
+            "name": "야간 보류 알림 발송",
+            "task": "ServerMon-HeldAlerts",
+            "schedule": "daily",
+            "at": "09:30",
+            "graceMin": 60,
+            "log": "held-alerts.log",
+            "ok": "sent \\d+ held alert|nothing held",
+            "tail": 40
+        },
+        {
+            "name": "위협 IP 피드 갱신",
+            "task": "ServerMon-ThreatFeed",
+            "schedule": "daily",
+            "at": "03:30",
+            "graceMin": 60,
+            "log": "threat-feed.log",
+            "ok": "threat feed updated",
+            "tail": 40
+        },
+        {
+            "name": "실시간 점검",
+            "task": "ServerMon-LiveAudit",
+            "schedule": "weekly",
+            "day": "Monday",
+            "at": "08:50",
+            "graceMin": 120,
+            "log": "audit-live.log",
+            "ok": "audit-live done \\(live\\)",
+            "tail": 40
+        },
+        {
+            "name": "일일 요약",
+            "task": "ServerMon-Daily",
+            "schedule": "daily",
+            "at": "20:00",
+            "graceMin": 60,
+            "log": "daily-summary.log",
+            "ok": "daily summary sent",
+            "tail": 40
+        },
+        {
+            "name": "주간 요약",
+            "task": "ServerMon-WeeklySummary",
+            "schedule": "weekly",
+            "day": "Monday",
+            "at": "08:00",
+            "graceMin": 120,
+            "log": "weekly-summary.log",
+            "ok": "weekly summary sent",
+            "tail": 40
+        },
+        {
+            "name": "주간 보안 감사",
+            "task": "ServerMon-WeeklyAudit",
+            "schedule": "weekly",
+            "day": "Monday",
+            "at": "08:30",
+            "graceMin": 120,
+            "log": "weekly-audit.log",
+            "ok": "weekly audit done",
+            "tail": 40
+        },
+        {
+            "name": "DB 백업",
+            "task": "ServerMon-DbBackup",
+            "schedule": "daily",
+            "at": "20:30",
+            "graceMin": 60,
+            "log": "backup.log",
+            "ok": "backup ok",
+            "tail": 40
+        },
+        {
+            "name": "보안로그 백업",
+            "task": "ServerMon-SecLogBackup",
+            "schedule": "daily",
+            "at": "21:10",
+            "graceMin": 60,
+            "log": "seclog-backup.log",
+            "ok": "seclog backup ok",
+            "tail": 40
+        },
+        {
+            "name": "SSL 인증서 갱신",
+            "task": "ServerMon-SSLCheck",
+            "schedule": "daily",
+            "at": "07:30",
+            "graceMin": 60,
+            "log": "ssl-check.log",
+            "ok": "checked \\d+ certificate",
+            "tail": 40
+        },
+        {
+            "name": "월간 보안 감사",
+            "task": "ServerMon-MonthlyAudit",
+            "schedule": "monthly",
+            "at": "09:10",
+            "graceMin": 120,
+            "log": "audit-live.log",
+            "ok": "audit-live done \\(monthly\\)",
+            "tail": 40
+        }
+    ],
+    "warnPatterns": [
+        "\\[재시도 \\d+/\\d+\\]",
+        "\\[경고\\]",
+        "\\[진단\\]"
+    ],
+    "failPatterns": [
+        "\\[실패",
+        "\\[에러"
+    ],
+    "text": {
+        "ok": "정상",
+        "warn": "경고",
+        "fail": "실패",
+        "missed": "미실행",
+        "pending": "대기",
+        "resident_ok": "상주 정상",
+        "resident_down": "프로세스 없음",
+        "no_log": "로그 없음",
+        "no_task": "예약작업 없음",
+        "never": "실행 이력 없음",
+        "no_ok": "완료 표식 없음"
+    }
+}

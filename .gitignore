@@ -1,0 +1,28 @@
+# secrets
+.env
+# local credential vault (DPAPI)
+cred.xml
+# local database / outputs
+*.db
+monitoring.db
+
+# logs / state / outputs written next to the scripts
+*.log
+logs/
+*.bak
+__pycache__/
+node_modules/
+cred*.xml
+audit/
+seclog-archive/
+tgtest/
+judge-empty/
+judge-*.json
+judge-now.enabled
+alert-mute.json
+alert-hold.json
+mail-fallback.json
+tg-offset.txt
+
+# 운영용 알림 대응 가이드 (예시 alert-guide.example.md 는 커밋 대상)
+alert-guide.md

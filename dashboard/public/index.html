@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>전산 관제 · 실시간</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0d11;--panel:#12171e;--panel-2:#161c24;--line:#232b35;
+    --text:#dfe6ee;--muted:#7d8896;--dim:#4c5663;
+    --ok:#3ecf8e;--ok-dim:rgba(62,207,142,.13);
+    --warn:#e0a63f;--warn-dim:rgba(224,166,63,.13);
+    --crit:#f0616d;--crit-dim:rgba(240,97,109,.13);
+    --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Malgun Gothic",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;
+    padding:22px 26px 60px;max-width:1240px;margin:0 auto;
+    background-image:radial-gradient(1200px 600px at 82% -12%,rgba(62,207,142,.05),transparent);}
+  .mono{font-family:var(--mono)}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+    padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:18px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .pulse{width:9px;height:9px;border-radius:50%;background:var(--ok);animation:pulse 2.4s infinite;flex:none}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(62,207,142,.45)}70%{box-shadow:0 0 0 8px rgba(62,207,142,0)}100%{box-shadow:0 0 0 0 rgba(62,207,142,0)}}
+  h1{font-size:16px;font-weight:700}h1 span{color:var(--muted);font-weight:400}
+  .head-right{text-align:right;font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .head-right b{color:var(--text);font-weight:500}
+  .selfhealth{margin-top:4px;font-size:11.5px}
+  .selfhealth.ok{color:var(--ok)}.selfhealth.warn{color:var(--warn)}
+  .seclabel{font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;
+    margin:26px 2px 12px;display:flex;align-items:center;gap:10px}
+  .seclabel::after{content:"";flex:1;height:1px;background:var(--line)}
+  .alerts{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-bottom:22px;overflow:hidden}
+  .alerts-head{display:flex;align-items:center;gap:9px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel-2)}
+  .alerts-head .k{font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+  .alerts-head .cnt{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .allclear{padding:16px;color:var(--ok);font-family:var(--mono);font-size:13px}
+  .arow{display:grid;grid-template-columns:76px 1fr auto;gap:13px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .arow:last-child{border-bottom:none}
+  .sev{font-family:var(--mono);font-size:11px;font-weight:700;padding:3px 8px;border-radius:5px;text-align:center;white-space:nowrap}
+  .sev.critical{color:var(--crit);background:var(--crit-dim)}
+  .sev.warning{color:var(--warn);background:var(--warn-dim)}
+  .sev.summary{color:var(--ok);background:var(--ok-dim)}
+  .arow .msg b{font-weight:600}.arow .msg span{color:var(--muted);font-size:12.5px}
+  .arow .meta{font-family:var(--mono);font-size:11px;color:var(--dim);text-align:right;white-space:nowrap}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;margin-bottom:22px}
+  .card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px}
+  .card.stale{border-color:rgba(224,166,63,.4)}
+  .card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:13px}
+  .srv-name{font-size:15px;font-weight:700}.srv-code{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:2px}
+  .hb{text-align:right;font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap}
+  .hb .beat{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-left:5px}
+  .hb .beat.stale{background:var(--warn)}
+  .gauges{display:flex;gap:14px;margin-bottom:13px}
+  .gauge{flex:1;text-align:center}
+  .gauge .bar{height:64px;width:100%;max-width:52px;margin:0 auto 7px;border-radius:7px;background:var(--panel-2);border:1px solid var(--line);position:relative;overflow:hidden}
+  .gauge .fill{position:absolute;bottom:0;left:0;right:0;transition:height .8s ease}
+  .fill.ok{background:linear-gradient(180deg,rgba(62,207,142,.5),var(--ok))}
+  .fill.warn{background:linear-gradient(180deg,rgba(224,166,63,.5),var(--warn))}
+  .fill.crit{background:linear-gradient(180deg,rgba(240,97,109,.5),var(--crit))}
+  .gauge .val{font-family:var(--mono);font-size:15px;font-weight:700}.gauge .lbl{font-size:11px;color:var(--muted)}
+  .rows{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:7px}
+  .r{display:flex;justify-content:space-between;font-size:12.5px;gap:10px}
+  .r .rk{color:var(--muted)}.r .rv{font-family:var(--mono);font-size:12px;text-align:right}
+  .rv.warn{color:var(--warn)}.rv.crit{color:var(--crit)}
+  .feed{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+  .feed .frow{display:grid;grid-template-columns:auto auto 1fr auto;gap:12px;align-items:center;padding:9px 16px;border-bottom:1px solid var(--line);font-size:12.5px}
+  .feed .frow:last-child{border-bottom:none}
+  .chg{font-family:var(--mono);font-size:10px;padding:2px 7px;border-radius:5px}
+  .chg.added{color:var(--crit);background:var(--crit-dim)}.chg.removed{color:var(--muted);background:var(--panel-2)}
+  .kind{font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+  .feed .item{font-family:var(--mono);font-size:11.5px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .feed .ft{font-family:var(--mono);font-size:10.5px;color:var(--dim);text-align:right;white-space:nowrap}
+  .empty{padding:16px;color:var(--dim);font-size:12.5px}
+  footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim);font-family:var(--mono)}
+  .err{background:var(--crit-dim);border:1px solid rgba(240,97,109,.4);color:var(--crit);padding:14px 16px;border-radius:10px;margin-bottom:18px;font-family:var(--mono);font-size:12.5px}
+  /* audit badge on server cards */
+  .badges{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+  .badge{font-family:var(--mono);font-size:10px;padding:2px 6px;border-radius:4px;
+    border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .badge.crit{background:var(--crit-dim);border-color:var(--crit);color:var(--crit)}
+  .badge.warn{background:var(--warn-dim);border-color:var(--warn);color:var(--warn)}
+  .badge.ok{background:var(--ok-dim);border-color:var(--ok);color:var(--ok)}
+  /* alert history filter */
+  .filters{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px 2px}
+  .filters select{background:var(--panel-2);color:var(--text);border:1px solid var(--line);
+    border-radius:5px;padding:3px 7px;font-family:var(--mono);font-size:11px}
+  .filters .fclear{cursor:pointer;color:var(--muted);font-size:11px;align-self:center}
+  /* audit detail */
+  .adet{margin:0 0 8px 0;padding:9px 12px;background:var(--panel-2);
+    border:1px solid var(--line);border-radius:6px}
+  .adet .dl{font-family:var(--mono);font-size:11px;color:var(--muted);
+    padding:2px 0;display:flex;gap:10px;align-items:baseline}
+  .adet .dl b{color:var(--text);font-weight:500;min-width:160px}
+  .adet .dsrv{color:var(--dim);min-width:100px}
+  .adet .dmore{color:var(--dim);font-size:11px;padding-top:4px}
+  .frow.clickable{cursor:pointer}
+  .frow.clickable:hover{background:var(--panel-2)}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="brand"><span class="pulse"></span><h1>전산 관제 <span>· 실시간</span></h1></div></div>
+  <div class="head-right">
+    <div id="clock"></div>
+    <div id="selfhealth" class="selfhealth ok">수집기 상태 확인 중…</div>
+<div id="autosum" class="selfhealth ok">automation ...</div>
+  </div>
+</header>
+
+<div id="err" class="err" style="display:none"></div>
+<div id="alerts-wrap"></div>
+
+<div class="seclabel">점검 추이</div>
+<div id="audittrend" class="feed"><div class="empty">불러오는 중…</div></div>
+
+<div class="seclabel">서버 현황</div>
+<div class="grid" id="grid"><div class="empty">불러오는 중…</div></div>
+
+<div class="seclabel">알림 이력 <span id="ah-toggle" style="cursor:pointer;color:var(--muted);font-size:11px;letter-spacing:0;text-transform:none;margin-left:6px">더보기</span></div>
+<div class="filters" id="ah-filters"><select id="f-server"><option value="">서버 전체</option></select><select id="f-rule"><option value="">규칙 전체</option></select><select id="f-state"><option value="">상태 전체</option><option value="active">미해소</option><option value="resolved">해소</option></select><select id="f-days"><option value="">기간 전체</option><option value="1">최근 1일</option><option value="7">최근 7일</option><option value="30">최근 30일</option></select><input id="f-q" type="text" placeholder="검색" style="background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:4px;padding:3px 8px;font-size:12px;font-family:inherit;width:140px"><span class="fclear" id="f-export">CSV</span><span class="fclear" id="f-clear">초기화</span></div>
+<div class="feed" id="alerthist"><div class="empty">불러오는 중…</div></div>
+
+<div class="seclabel">최근 변화 (baseline) <span id="ch-toggle" style="cursor:pointer;color:var(--muted);font-size:11px;letter-spacing:0;text-transform:none;margin-left:6px">더보기</span></div>
+<div class="feed" id="feed"><div class="empty">불러오는 중…</div></div>
+
+<div class="seclabel">정기 점검 <span id="au-toggle" style="cursor:pointer;color:var(--muted);font-size:11px;letter-spacing:0;text-transform:none;margin-left:6px">더보기</span></div>
+<div class="feed" id="audit"><div class="empty">불러오는 중…</div></div>
+
+<div class="seclabel">자동화 스크립트 <span id="at-toggle" style="cursor:pointer;color:var(--muted);font-size:11px;letter-spacing:0;text-transform:none;margin-left:6px">more</span></div>
+<div class="feed" id="automation"><div class="empty">불러오는 중…</div></div>
+
+<footer id="footer">자동 새로고침 15초</footer>
+
+<script>
+// 카드·알림·점검 어디서나 같은 이름으로 보이도록 전 서버를 등록한다.
+const DISPLAY_NAME = {
+  CRMSRV1: 'CRM1',        CRMSRV2: 'CRM2',
+  EMRSRV1: 'EMR1',   EMRSRV2: 'EMR2',
+  WEBSRV: 'WEB',            BACKUPSRV: '이중화',
+  EXAMSRV1: 'EXAM1',     EXAMSRV2: 'EXAM2'
+};
+const PENDING = [];
+const SORT_ORDER = ['CRMSRV1','EMRSRV1','EXAMSRV1','CRMSRV2','EMRSRV2','EXAMSRV2','WEBSRV','BACKUPSRV'];
+let AH_EXPANDED = false; let CH_EXPANDED = false; let AU_EXPANDED = false; let AT_EXPANDED = false;
+// Defender 상태를 서버별로 담아둔다. 카드 배지에 쓴다.
+let DEFENDER_BY_SERVER = {};
+// 서비스 IP 가 지금 어느 서버에 붙어 있는지. 페일오버가 일어나면 옮겨간다.
+let SVCIP_BY_SERVER = {};
+// 백업 대상은 서버 코드와 같은 이름으로 들어온다. 카드에 붙여준다.
+let BACKUP_BY_SERVER = {};
+let SECLOG_BY_SERVER = {};
+// 최신 실시간점검 결과를 서버별로 모아둔다. 서버 카드 배지에 쓴다.
+let AUDIT_BY_SERVER = {};
+let AUDIT_RUNS = [];
+let AUDIT_OPEN = null;          // 펼쳐둔 점검 파일명
+let AH_FILTER = { server:'', rule:'', state:'', days:'', q:'' };
+let LAST_DATA = null;
+const $ = id => document.getElementById(id);
+function ageMin(ts){ if(!ts) return null; return Math.floor((Date.now()-new Date(ts).getTime())/60000); }
+function ageStr(ts){ const a=ageMin(ts); if(a===null) return '-'; if(a<1) return '방금'; if(a<60) return a+'분 전'; const h=Math.floor(a/60); return h+'시간 '+(a%60)+'분 전'; }
+function upStr(sec){ if(sec==null) return '-'; const d=Math.floor(sec/86400), h=Math.floor((sec%86400)/3600); return d+'d'+h+'h'; }
+function gClass(v){ return v>=80?'crit':v>=60?'warn':'ok'; }
+// 서버 카드 보안 배지. 주 1회 점검 결과가 근거라 실시간은 아니다.
+const BADGE_CAT = { service_location:'비정상위치', defender_exclusion:'백신제외',
+                    hosts:'호스트조작', injection:'실행차단', driver:'드라이버',
+                    local_account:'계정', wmi_subscription:'WMI구독' };
+function badgeHtml(code){
+  const out = [];
+
+  // 30시간이 backup_stale 임계다. 그 절반을 넘으면 노랗게 보여준다.
+  // A server backed up through its replica shows the replica's age
+  // with the source in brackets. The folder named after this server
+  // was retired in 2026-09 and its age means nothing.
+  const via = (LAST_DATA && LAST_DATA.backupReplica) ? LAST_DATA.backupReplica[code] : null;
+  const ba = via ? BACKUP_BY_SERVER[via] : BACKUP_BY_SERVER[code];
+  if(ba !== undefined && ba !== null){
+    const h = Math.round(Number(ba) / 60);
+    const cls = (Number(ba) >= 1800) ? 'crit' : ((Number(ba) >= 900) ? 'warn' : 'ok');
+    const viaTxt = via ? (" (" + via + ")") : "";
+    out.push('<span class="badge '+cls+'">백업 '+h+'시간 전'+viaTxt+'</span>');
+  }
+
+  // 보안로그는 90% 에서 알림이 온다. 그 전에 차오르는 것이 보여야
+  // 늘릴 시간이 있다. 4688 을 켠 뒤 사흘 만에 100% 가 된 적이 있다.
+  const slg = SECLOG_BY_SERVER[code];
+  if(slg && Number(slg.pct) >= 0){
+    const p = Number(slg.pct);
+    const cls2 = (p >= 90) ? 'crit' : ((p >= 70) ? 'warn' : 'ok');
+    out.push('<span class="badge '+cls2+'">보안로그 '+p+'%</span>');
+  }
+
+  // Defender 는 점검 결과와 별개로 항상 보여준다. 꺼져 있는 것을
+  // 꺼져 있어도 알 방법이 없었기에 상시 표시한다.
+  const dv = DEFENDER_BY_SERVER[code];
+  if(dv){
+    const off = (dv.running !== 'Normal') || (Number(dv.rtp) !== 1);
+    if(off){
+      out.push('<span class="badge crit">백신 '+esc(dv.running || '?')+'</span>');
+    } else if(Number(dv.sig_age) > 7){
+      out.push('<span class="badge warn">백신 서명 '+dv.sig_age+'일</span>');
+    } else {
+      out.push('<span class="badge ok">백신 정상</span>');
+    }
+  }
+
+  // 이름은 수집기에서 넘어오는데 한글이 깨져 온다. IP 만 보여주면
+  // 어느 서비스인지 충분히 알 수 있고 인코딩 문제도 사라진다.
+  for(const s of (SVCIP_BY_SERVER[code] || [])){
+    const ip = String(s).split('|').pop();
+    out.push('<span class="badge ok">서비스 IP '+esc(ip)+'</span>');
+  }
+
+  const a = AUDIT_BY_SERVER[code];
+  if(!a) return out.length ? '<div class="badges">'+out.join('')+'</div>' : '';
+  if(a.high) out.push('<span class="badge crit">점검 HIGH '+a.high+'건</span>');
+  else if(a.med) out.push('<span class="badge warn">점검 MED '+a.med+'건</span>');
+  else out.push('<span class="badge ok">점검 이상없음</span>');
+  for(const k of Object.keys(BADGE_CAT)){
+    if(a.cats[k]) out.push('<span class="badge crit">'+BADGE_CAT[k]+' '+a.cats[k]+'건</span>');
+  }
+  return '<div class="badges">'+out.join('')+'</div>';
+}
+function sevKo(s){ return s==='critical'?'즉시대응':s==='warning'?'주의':s==='summary'?'요약':s; }
+function esc(x){ return String(x==null?'':x).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m])); }
+
+async function refresh(){
+  try{
+    const r = await fetch('/api/status');
+    const d = await r.json();
+    if(d.error){ showErr(d.error); return; }
+    $('err').style.display='none';
+    render(d);
+    renderAutomation(d.automation);
+    refreshAudit();
+  }catch(e){ showErr(String(e)); }
+}
+// Automation jobs. Status comes from 6_Check-Automation.ps1 via
+// /api/status; pending means the job has not reached its first
+// scheduled run yet, so it is not a problem.
+const AT_ICON = { ok:'OK', warn:'WARN', fail:'FAIL', missed:'MISS', pending:'--' };
+const AT_COLOR = { ok:'var(--ok)', warn:'var(--warn)', fail:'var(--bad)', missed:'var(--bad)', pending:'var(--muted)' };
+
+// Kept so the expand toggle can redraw without another fetch.
+let LAST_AUTO = null;
+
+function renderAutomation(a){
+  if(a) LAST_AUTO = a; else a = LAST_AUTO;
+  const jobs = (a && a.jobs) || [];
+  const bad  = jobs.filter(j => j.Status === 'fail' || j.Status === 'missed');
+  const warn = jobs.filter(j => j.Status === 'warn');
+
+  const sum = $('autosum');
+  if(sum){
+    if(!jobs.length){ sum.textContent = 'automation: no data'; sum.className = 'selfhealth warn'; }
+    else if(bad.length){ sum.textContent = 'automation: ' + bad.map(j=>j.Name).join(', ') + ' failed'; sum.className = 'selfhealth warn'; }
+    else if(warn.length){ sum.textContent = 'automation: ' + warn.length + ' warning'; sum.className = 'selfhealth warn'; }
+    else { sum.textContent = 'automation ' + jobs.filter(j=>j.Status==='ok').length + '/' + jobs.length + ' ok'; sum.className = 'selfhealth ok'; }
+  }
+
+  const el = $('automation'); if(!el) return;
+  if(!jobs.length){ el.innerHTML = '<div class="empty">데이터 없음</div>'; return; }
+
+  // Collapsed shows only what needs attention; expanded shows all.
+  const shown = AT_EXPANDED ? jobs : (bad.concat(warn).length ? bad.concat(warn) : jobs.slice(0,3));
+  el.innerHTML = shown.map((j) => {
+    const i = jobs.indexOf(j);
+    const when = j.LastRun ? String(j.LastRun).slice(5,16).replace('T',' ') : '';
+    const canRun = (j.Status === 'fail' || j.Status === 'missed') && j.Kind !== 'resident';
+    const btn = canRun ? '<button data-runjob="' + i + '" style="margin-left:8px;font-size:11px;padding:1px 7px;cursor:pointer">실행</button>' : '';
+    return '<div style="display:flex;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px solid var(--line)">' +
+           '<span style="color:' + (AT_COLOR[j.Status]||'var(--muted)') + ';font-family:var(--mono);font-size:11px;width:34px;flex:none">' + (AT_ICON[j.Status]||'?') + '</span>' +
+           '<span style="flex:0 0 190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + j.Name + '">' + j.Name + '</span>' +
+           '<span style="color:var(--muted);font-family:var(--mono);font-size:11px;width:78px;flex:none">' + when + '</span>' +
+           '<span style="color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (j.Detail||'') + '</span>' + btn +
+           '</div>';
+  }).join('');
+
+  const tg = $('at-toggle');
+  if(tg){
+    tg.textContent = AT_EXPANDED ? '접기' : ('더보기 (' + jobs.length + ')');
+    tg.style.display = jobs.length > shown.length || AT_EXPANDED ? '' : 'none';
+  }
+}
+
+async function runJob(i, btn){
+  if(!confirm('지금 실행할까요?')) return;
+  const old = btn.textContent; btn.textContent = '...'; btn.disabled = true;
+  try{
+    const r = await fetch('/api/run-job?i=' + encodeURIComponent(i), { method: 'POST' }).then(x=>x.json());
+    btn.textContent = r.ok ? '실행함' : '실패';
+    if(!r.ok) alert(r.error || 'failed');
+  }catch(e){ btn.textContent = old; btn.disabled = false; alert(String(e)); }
+}
+
+function showErr(m){ const e=$('err'); e.style.display='block'; if(/locked/i.test(m)){ e.textContent='수집 중입니다 - 잠시 후 자동으로 갱신됩니다'; return; } e.textContent='연결 오류: '+m+'  (server.js가 켜져 있는지, DB 경로가 맞는지 확인)'; }
+
+// 알림 이력 필터 목록을 데이터에서 생성한다. 선택값은 유지한다.
+function buildFilterOptions(rows){
+  const fill = (id, vals, labelFn) => {
+    const el = $(id); if(!el || !el.options.length) return;
+    const cur = el.value;
+    const head = el.options[0].outerHTML;
+    el.innerHTML = head + vals.map(v =>
+      '<option value="'+esc(v)+'">'+esc(labelFn?labelFn(v):v)+'</option>').join('');
+    el.value = cur;
+  };
+  fill('f-server', [...new Set(rows.map(r=>r.server))].sort(), v => DISPLAY_NAME[v]||v);
+  fill('f-rule',   [...new Set(rows.map(r=>r.rule_id))].sort());
+}
+
+function fmtTrendLabel(r){
+  const m = String(r.file || '').match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/);
+  if(m) return m[2]+'-'+m[3]+'<br>'+m[4]+':'+m[5];
+  return esc(String(r.ts || ''));
+}
+
+// 큰 낙차를 보여줘야 하므로 로그 스케일 대신
+// 선형으로 둔다. 오래된 것이 왼쪽에 오도록 뒤집는다.
+// 필터가 걸린 그대로 내보낸다. 보고서를 만들 때 대시보드에서 조건을
+// 맞춰놓고 그 화면을 그대로 받는 것이 DB 를 다시 쿼리하는 것보다 빠르다.
+function exportAlertsCsv(){
+  const rows = (LAST_DATA && LAST_DATA.alertHistory) ? LAST_DATA.alertHistory : [];
+  const f = rows.filter(a =>
+    (!AH_FILTER.server || a.server === AH_FILTER.server) &&
+    (!AH_FILTER.rule   || a.rule_id === AH_FILTER.rule) &&
+    (!AH_FILTER.state  || (a.state||'active') === AH_FILTER.state) &&
+    (!AH_FILTER.days   || (new Date(a.ts) >= new Date(Date.now() - Number(AH_FILTER.days)*86400000))) &&
+    (!AH_FILTER.q      || ((a.server||'')+' '+(a.rule_id||'')+' '+(a.item||'')+' '+(a.message||''))
+                            .toLowerCase().includes(AH_FILTER.q.toLowerCase())));
+  if(!f.length){ alert('내보낼 항목이 없습니다'); return; }
+
+  const q = v => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g,'""') + '"';
+  const head = ['발생시각','서버','규칙','심각도','상태','항목','메시지','해소시각'];
+  const lines = [head.map(q).join(',')];
+  for(const a of f){
+    lines.push([a.ts, a.server, a.rule_id, a.severity, a.state || 'active',
+                a.item, a.message, a.resolved_ts].map(q).join(','));
+  }
+  // 엑셀이 UTF-8 을 알아보게 BOM 을 붙인다. 없으면 한글이 깨진다.
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const d = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  const name = 'alerts_' + d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) +
+               '_' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
+  const url = URL.createObjectURL(blob);
+  const a2 = document.createElement('a');
+  a2.href = url; a2.download = name;
+  document.body.appendChild(a2); a2.click();
+  document.body.removeChild(a2);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderTrend(runs){
+  const el = $('audittrend');
+  if(!el) return;
+  // 파일명 접두사가 셋(audit_ · live_weekly_ · live_monthly_)이라
+  // 문자열 정렬로는 시간순이 어긋난다. 파일명 안의 날짜시각으로 다시 정렬.
+  const keyOf = r => {
+    const m = String(r.file || '').match(/(\d{8})_(\d{4})/);
+    return m ? (m[1] + m[2]) : '';
+  };
+  // audit_ 는 주간 DB 점검이라 항목 구성이 다르다. 같은 축에 놓으면
+  // 416 -> 0 의 낙차가 다른 기준과 섞여 왜곡된다. 실시간 점검만 본다.
+  const t = (runs || []).slice()
+    .filter(r => String(r.kind || '') === 'live')
+    .sort((a,b) => keyOf(a).localeCompare(keyOf(b)));
+  if(!t.length){ el.innerHTML = '<div class="empty">데이터 없음</div>'; return; }
+  const max = Math.max(1, ...t.map(r => r.high + r.med));
+  const bars = t.map(r => {
+    const h = Math.round((r.high / max) * 90);
+    const m = Math.round((r.med  / max) * 90);
+    return '<div style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:48px">' +
+      '<div style="height:92px;display:flex;flex-direction:column;justify-content:flex-end;gap:1px">' +
+        '<div style="width:24px;background:var(--warn);height:'+m+'px" title="MED '+r.med+'"></div>' +
+        '<div style="width:24px;background:var(--crit);height:'+h+'px" title="HIGH '+r.high+'"></div>' +
+      '</div>' +
+      '<div style="font-size:10px;color:var(--fg)">'+(r.high + r.med)+'</div>' +
+      // ts 형식이 파일명에서 오는지 문자열인지에 따라 달라 자릿수 자르기가
+      // 어긋난다. 파일명에서 직접 뽑아 쓴다.
+      '<div style="font-size:9px;color:var(--muted);white-space:nowrap;line-height:1.3">'+
+        fmtTrendLabel(r)+'</div>' +
+    '</div>';
+  }).join('');
+  el.innerHTML = '<div style="display:flex;gap:6px;overflow-x:auto;padding:12px 8px;align-items:flex-end">'+bars+'</div>';
+}
+
+// 점검 결과는 주 1회만 갱신되므로 status 와 별도로 부른다.
+// 여기서 실패해도 본 화면에는 영향을 주지 않는다.
+async function refreshAudit(){
+  const el = $('audit');
+  if(!el) return;
+  try{
+    const r = await fetch('/api/audit');
+    const d = await r.json();
+    const runs = d.runs || [];
+    if(!runs.length){ el.innerHTML='<div class="empty">점검 이력 없음</div>'; return; }
+
+    renderTrend(runs);
+    AUDIT_RUNS = runs;
+    // 가장 최근 실시간점검을 서버별로 집계해둔다. 카드 배지가 쓴다.
+    AUDIT_BY_SERVER = {};
+    const latest = runs.find(r => r.kind==='live') || runs[0];
+    if(latest){
+      for(const row of (latest.rows||[])){
+        const s = row.server;
+        if(s === 'ALL') continue;
+        if(!AUDIT_BY_SERVER[s]) AUDIT_BY_SERVER[s] = { high:0, med:0, cats:{} };
+        const t = AUDIT_BY_SERVER[s];
+        if(row.severity === 'HIGH') t.high++; else t.med++;
+        t.cats[row.category] = (t.cats[row.category]||0)+1;
+      }
+    }
+    const kindKo = k => k==='baseline' ? '기준점검' : k==='monthly' ? '월간점검' : '실시간점검';
+    const tsKo = t => {
+      // 20260907_1434 -> 09-07 14:34
+      const m = String(t).match(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})$/);
+      return m ? (m[2]+'-'+m[3]+' '+m[4]+':'+m[5]) : esc(t);
+    };
+
+    // 펼쳐보기. hosts 400건 같은 항목이 있으므로 카테고리별로 묶고
+    // 각 카테고리당 최대 5줄만 보여준다. 전체는 CSV 를 볼 것.
+    const detailHtml = run => {
+      if(AUDIT_OPEN !== run.file) return '';
+      const byCat = {};
+      for(const row of (run.rows||[])){
+        (byCat[row.category] = byCat[row.category] || []).push(row);
+      }
+      const cats = Object.keys(byCat).sort((a,b)=>byCat[b].length-byCat[a].length);
+      if(!cats.length) return '<div class="adet"><div class="dl">이상 없음</div></div>';
+      let h = '<div class="adet">';
+      for(const c of cats){
+        const rows = byCat[c];
+        h += '<div class="dl"><b>'+esc(BADGE_CAT[c]||c)+' '+rows.length+'건</b></div>';
+        for(const r of rows.slice(0,5)){
+          h += '<div class="dl"><span class="dsrv">'+esc(DISPLAY_NAME[r.server]||r.server)+'</span>'
+             + '<span>'+esc(r.detail)+'</span></div>';
+        }
+        if(rows.length > 5){
+          h += '<div class="dmore">… 외 '+(rows.length-5)+'건 (CSV 참조)</div>';
+        }
+      }
+      return h + '</div>';
+    };
+
+    const rowHtml = run => {
+      const sev = run.high>0 ? 'critical' : (run.med>0 ? 'warning' : 'summary');
+      const open = (AUDIT_OPEN === run.file);
+      // hosts 400건 같은 항목이 있으므로 카테고리별 건수로만 요약한다.
+      const byCat = {};
+      for(const row of (run.rows||[])){ byCat[row.category] = (byCat[row.category]||0)+1; }
+      const cats = Object.keys(byCat).sort((a,b)=>byCat[b]-byCat[a])
+                     .map(c => esc(BADGE_CAT[c]||c)+' '+byCat[c]+'건').join(' · ');
+      return '<div class="frow clickable" data-audit="'+esc(run.file)+'">'
+        +'<span class="sev '+sev+'">'+(open?'▾ ':'')+kindKo(run.kind)+'</span>'
+        +'<span class="kind">HIGH '+run.high+' / MED '+run.med+'</span>'
+        +'<span class="item">'+(cats||'이상 없음')+'</span>'
+        +'<span class="ft">'+tsKo(run.ts)+'</span></div>';
+    };
+
+    const shown = AU_EXPANDED ? runs : runs.slice(0,3);
+    el.innerHTML = shown.map(r => rowHtml(r) + detailHtml(r)).join('');
+    const tg = $('au-toggle');
+    if(tg){
+      tg.textContent = AU_EXPANDED ? '접기' : ('더보기 ('+runs.length+')');
+      tg.style.display = runs.length>3 ? '' : 'none';
+    }
+    // AUDIT_BY_SERVER 를 채운 뒤에 카드를 다시 그려야 배지가 반영된다.
+    // 첫 로드 때 render 가 먼저 돌기 때문에 여기서 한 번 더 부른다.
+    if(LAST_DATA) render(LAST_DATA);
+  }catch(e){
+    el.innerHTML='<div class="empty">점검 결과 조회 실패</div>';
+  }
+}
+
+function render(d){
+  LAST_DATA = d;
+  DEFENDER_BY_SERVER = {};
+  for(const x of (d.defender || [])){ DEFENDER_BY_SERVER[x.server] = x; }
+  SVCIP_BY_SERVER = {};
+  for(const x of (d.serviceIps || [])){
+    (SVCIP_BY_SERVER[x.server] = SVCIP_BY_SERVER[x.server] || []).push(x.item_key);
+  }
+  BACKUP_BY_SERVER = {};
+  for(const x of (d.backupAge || [])){ BACKUP_BY_SERVER[x.target] = x.age_min; }
+  SECLOG_BY_SERVER = {};
+  for(const x of (d.seclogStatus || [])){ SECLOG_BY_SERVER[x.server] = x; }
+  const now = new Date();
+  $('clock').innerHTML = '<b>'+now.toLocaleString('ko-KR')+'</b>';
+  const la = ageMin(d.collector.lastMetric);
+  const sh = $('selfhealth');
+  if(la===null){ sh.className='selfhealth warn'; sh.textContent='◇ 수집 데이터 없음'; }
+  else if(la>5){ sh.className='selfhealth warn'; sh.textContent='◇ 최근 수집 '+la+'분 전 — 수집기 확인 필요'; }
+  else { sh.className='selfhealth ok'; sh.textContent='◇ 수집기 정상 · 최근 수집 '+ageStr(d.collector.lastMetric); }
+
+  const aw=$('alerts-wrap');
+  let ah='<div class="alerts"><div class="alerts-head"><span class="pulse"></span><span class="k">감시 · 활성 알림</span><span class="cnt">'+d.alerts.length+'건</span></div>';
+  if(d.alerts.length===0){ ah+='<div class="allclear">🟢 이상 없음 — 모든 감시 항목 정상</div>'; }
+  else { for(const a of d.alerts){
+    ah+='<div class="arow"><span class="sev '+a.severity+'">'+sevKo(a.severity)+'</span><div class="msg"><b>'+esc(a.rule_id)+'</b> <span>'+esc(a.message||'')+'</span></div><div class="meta">'+esc(a.server)+'<br>'+ageStr(a.ts)+'</div></div>';
+  }}
+  ah+='</div>'; aw.innerHTML=ah;
+
+  const g=$('grid');
+  for(const p of PENDING){
+    if(!d.servers.some(s=>s.code===p.code)) d.servers.push({code:p.code, name:p.name, host:p.note, pending:true});
+  }
+  d.servers.sort((a,b)=>{
+    const ia=SORT_ORDER.indexOf(a.code), ib=SORT_ORDER.indexOf(b.code);
+    return (ia<0?99:ia)-(ib<0?99:ib);
+  });
+  if(!d.servers.length){ g.innerHTML='<div class="empty">등록된 서버 없음</div>'; }
+  else { g.innerHTML = d.servers.map(s=>{
+    const stale = ageMin(s.ts)!==null && ageMin(s.ts)>5;
+    const cpu=(s.cpu==null?0:s.cpu), mem=(s.mem==null?0:s.mem);
+    if(s.pending){
+      return '<div class="card" style="opacity:.45">'
+        +'<div class="card-top"><div><div class="srv-name">'+esc(DISPLAY_NAME[s.code]||s.name)+'</div>'
+        +'<div class="srv-code">'+esc(s.host||'')+'</div></div></div>'
+        +'<div class="gauges"><div class="gauge"><div class="bar"></div><div class="val">-</div><div class="lbl">CPU</div></div>'
+        +'<div class="gauge"><div class="bar"></div><div class="val">-</div><div class="lbl">메모리</div></div></div>'
+        +'<div class="rows"><div class="r"><span class="rk">가동시간</span><span class="rv">-</span></div>'
+        +'<div class="r"><span class="rk">디스크</span><span class="rv">-</span></div></div></div>';
+    }
+    return '<div class="card'+(stale?' stale':'')+'">'
+      +'<div class="card-top"><div><div class="srv-name">'+esc(DISPLAY_NAME[s.code]||s.name||s.code)+'</div><div class="srv-code">'+esc(s.code)+' · '+esc(s.host||'')+'</div></div>'
+      +'<div class="hb">'+(s.ts?ageStr(s.ts):'수집 전')+'<span class="beat'+(stale?' stale':'')+'"></span></div></div>'
+      +'<div class="gauges">'
+      +'<div class="gauge"><div class="bar"><div class="fill '+gClass(cpu)+'" style="height:'+cpu+'%"></div></div><div class="val">'+cpu+'<span style="font-size:10px">%</span></div><div class="lbl">CPU</div></div>'
+      +'<div class="gauge"><div class="bar"><div class="fill '+gClass(mem)+'" style="height:'+mem+'%"></div></div><div class="val">'+mem+'<span style="font-size:10px">%</span></div><div class="lbl">메모리</div></div>'
+      +'</div><div class="rows">'
+      +'<div class="r"><span class="rk">가동시간</span><span class="rv">'+upStr(s.uptime_sec)+'</span></div>'
+      +'<div class="r"><span class="rk">디스크</span><span class="rv '+gClass(s.disk_max||0)+'">'+esc(s.disk_detail||'-')+'</span></div>'
+      +'</div>'+badgeHtml(s.code)+'</div>';
+  }).join(''); }
+
+
+  const ah2=$('alerthist');
+  const allRows = d.alertHistory || [];
+  buildFilterOptions(allRows);
+  // 필터는 표시에만 적용한다. 원본 데이터는 그대로 둔다.
+  const ahRows = allRows.filter(a =>
+    (!AH_FILTER.server || a.server === AH_FILTER.server) &&
+    (!AH_FILTER.rule   || a.rule_id === AH_FILTER.rule) &&
+    (!AH_FILTER.state  || (a.state||'active') === AH_FILTER.state) &&
+    (!AH_FILTER.days   || (new Date(a.ts) >= new Date(Date.now() - Number(AH_FILTER.days)*86400000))) &&
+    (!AH_FILTER.q      || ((a.server||'')+' '+(a.rule_id||'')+' '+(a.item||'')+' '+(a.message||''))
+                            .toLowerCase().includes(AH_FILTER.q.toLowerCase())));
+  const fc = $('ah-filters');
+  if(fc && !fc.querySelector('#f-count')){
+    const sp = document.createElement('span');
+    sp.id = 'f-count';
+    sp.style.cssText = 'color:var(--muted);font-size:11px;margin-left:8px';
+    fc.appendChild(sp);
+  }
+  const cnt = $('f-count');
+  if(cnt) cnt.textContent = allRows.length + '건 중 ' + ahRows.length + '건';
+  if(!ahRows.length){ ah2.innerHTML='<div class="empty">조건에 맞는 알림 없음</div>'; }
+  else {
+    const rowHtml = a => {
+      const done = (a.state==='resolved');
+      const sev = a.severity||'summary';
+      const body = esc(a.item || a.message || '');
+      return '<div class="frow"'+(done?' style="opacity:.45"':'')+'>'
+        +'<span class="sev '+sev+'">'+sevKo(sev)+'</span>'
+        +'<span class="kind">'+esc(a.rule_id)+'</span>'
+        +'<span class="item">'+esc(DISPLAY_NAME[a.server]||a.server)+' · '+body+'</span>'
+        +'<span class="ft">'+ageStr(a.ts)+(done&&a.resolved_ts?'<br>해소 '+ageStr(a.resolved_ts):'')+'</span></div>';
+    };
+
+    const shown = AH_EXPANDED ? ahRows : ahRows.slice(0,3);
+    ah2.innerHTML = shown.map(rowHtml).join('');
+    const tg = $('ah-toggle');
+    if(tg){
+      tg.textContent = AH_EXPANDED ? '접기' : ('더보기 ('+ahRows.length+')');
+      tg.style.display = ahRows.length>3 ? '' : 'none';
+    }
+  }
+
+  const f=$('feed');
+  const chRows = d.changes || [];
+  if(!chRows.length){ f.innerHTML='<div class="empty">기록된 변화 없음 — 안정 상태</div>'; }
+  else {
+    const chHtml = c =>
+      '<div class="frow"><span class="chg '+c.change+'">'+(c.change==='added'?'추가':'제거')+'</span>'
+      +'<span class="kind">'+esc(c.kind)+'</span>'
+      +'<span class="item">'+esc(DISPLAY_NAME[c.server]||c.server)+' · '+esc(c.item_key)+'</span>'
+      +'<span class="ft">'+ageStr(c.ts)+'</span></div>';
+    const shownCh = CH_EXPANDED ? chRows : chRows.slice(0,3);
+    f.innerHTML = shownCh.map(chHtml).join('');
+    const tg2 = $('ch-toggle');
+    if(tg2){
+      tg2.textContent = CH_EXPANDED ? '접기' : ('더보기 ('+chRows.length+')');
+      tg2.style.display = chRows.length>3 ? '' : 'none';
+    }
+  }
+
+  $('footer').textContent = '자동 새로고침 15초 · 서버 '+d.servers.length+'대 · 갱신 '+now.toLocaleTimeString('ko-KR');
+}
+
+document.addEventListener('click', e => {
+  if(e.target && e.target.id === 'ah-toggle'){ AH_EXPANDED = !AH_EXPANDED; refresh(); }
+  if(e.target && e.target.id === 'ch-toggle'){ CH_EXPANDED = !CH_EXPANDED; refresh(); }
+  if(e.target && e.target.id === 'au-toggle'){ AU_EXPANDED = !AU_EXPANDED; refreshAudit(); }
+  if(e.target && e.target.id === 'at-toggle'){ AT_EXPANDED = !AT_EXPANDED; renderAutomation(); }
+  const rb = e.target && e.target.getAttribute ? e.target.getAttribute('data-runjob') : null;
+  if(rb !== null && rb !== undefined && rb !== '') { runJob(rb, e.target); }
+  const arow = e.target && e.target.closest ? e.target.closest('[data-audit]') : null;
+  if(arow){
+    const f = arow.getAttribute('data-audit');
+    AUDIT_OPEN = (AUDIT_OPEN === f) ? null : f;
+    refreshAudit();
+  }
+  if(e.target && e.target.id === 'f-export'){ exportAlertsCsv(); }
+  if(e.target && e.target.id === 'f-clear'){
+    AH_FILTER = { server:'', rule:'', state:'', days:'', q:'' };
+    ['f-server','f-rule','f-state','f-days','f-q'].forEach(id => { const el=$(id); if(el) el.value=''; });
+    if(LAST_DATA) render(LAST_DATA);
+  }
+});
+
+// 필터 변경은 서버 재조회 없이 화면만 다시 그린다.
+document.addEventListener('change', e => {
+  if(!e.target || !e.target.id) return;
+  if(e.target.id === 'f-server') AH_FILTER.server = e.target.value;
+  else if(e.target.id === 'f-rule')  AH_FILTER.rule = e.target.value;
+  else if(e.target.id === 'f-state') AH_FILTER.state = e.target.value;
+  else if(e.target.id === 'f-days')  AH_FILTER.days = e.target.value;
+  else if(e.target.id === 'f-q')     AH_FILTER.q = e.target.value;
+  else return;
+  if(LAST_DATA) render(LAST_DATA);
+});
+
+// 검색창은 change 가 아니라 input 으로 받는다. 타이핑하는 동안 바로
+// 걸러져야 쓸모가 있다.
+document.addEventListener('input', e => {
+  if(!e.target || e.target.id !== 'f-q') return;
+  AH_FILTER.q = e.target.value;
+  if(LAST_DATA) render(LAST_DATA);
+});
+
+refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>

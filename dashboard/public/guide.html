@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>관제 알림 대응 가이드</title>
+<style>
+  :root{
+    --bg:#0d1117;--card:#141a22;--line:#222c38;
+    --fg:#d7dee8;--muted:#7b8899;
+    --ok:#3fb27f;--warn:#e0a63f;--crit:#f0616d;--accent:#5b9dd9;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font-family:'Consolas','D2Coding','Malgun Gothic',monospace;font-size:14px;line-height:1.7}
+  .top{position:sticky;top:0;z-index:10;background:var(--bg);
+       border-bottom:1px solid var(--line);padding:14px 20px;
+       display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .top h1{margin:0;font-size:15px;letter-spacing:.5px}
+  .top a{color:var(--muted);text-decoration:none;font-size:12px}
+  .top a:hover{color:var(--accent)}
+  #q{background:var(--card);border:1px solid var(--line);color:var(--fg);
+     border-radius:4px;padding:5px 10px;font-size:12px;font-family:inherit;width:220px;margin-left:auto}
+  .wrap{max-width:1000px;margin:0 auto;padding:24px 20px 80px}
+  h1,h2,h3{line-height:1.4}
+  .wrap h1{font-size:19px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .wrap h2{font-size:15px;margin:28px 0 10px;color:var(--accent);scroll-margin-top:72px}
+  .wrap h2.hit{background:rgba(91,157,217,.16);border-radius:4px;padding:4px 8px;margin-left:-8px}
+  p{margin:10px 0}
+  code{background:var(--card);border:1px solid var(--line);border-radius:3px;
+       padding:1px 5px;font-size:12.5px;color:#9ecbff}
+  pre{background:var(--card);border:1px solid var(--line);border-radius:6px;
+      padding:12px 14px;overflow-x:auto;margin:12px 0}
+  pre code{background:none;border:0;padding:0;color:var(--fg);font-size:12.5px}
+  blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--warn);
+             background:rgba(224,166,63,.07);color:#e8dcc4}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:12.5px}
+  th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:var(--card);color:var(--muted);font-weight:normal}
+  hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+  ul,ol{padding-left:22px}
+  strong{color:#fff}
+  .empty{color:var(--muted);padding:40px 0;text-align:center}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>관제 알림 대응 가이드</h1>
+  <a href="/">← 대시보드</a>
+  <input id="q" type="text" placeholder="룰 이름·키워드 검색">
+</div>
+<div class="wrap" id="doc"><div class="empty">불러오는 중…</div></div>
+
+<script>
+// 텔레그램 알림이 guide.html#rule_id 로 보낸다. 해당 룰 제목으로 스크롤하고
+// 잠시 강조해 준다. 마크다운 헤딩에는 id 가 없으므로 본문에서 찾아 붙인다.
+function esc(s){
+  return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+// 아주 작은 마크다운 렌더러. 가이드가 쓰는 문법만 다룬다.
+// 라이브러리를 붙이지 않은 것은 이 페이지가 내부망 전용이고
+// 외부 CDN 을 불러올 수 없기 때문이다.
+function mdToHtml(md){
+  const lines = String(md).replace(/\r\n/g,'\n').split('\n');
+  const out = [];
+  let inCode = false, inTable = false, para = [];
+
+  const flushPara = () => {
+    if(!para.length) return;
+    out.push('<p>' + para.join('<br>') + '</p>');
+    para = [];
+  };
+  const inline = s => {
+    let t = esc(s);
+    t = t.replace(/`([^`]+)`/g, (m,a) => '<code>'+a+'</code>');
+    t = t.replace(/\*\*([^*]+)\*\*/g, (m,a) => '<strong>'+a+'</strong>');
+    t = t.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m,a,b) => '<a href="'+b+'">'+a+'</a>');
+    return t;
+  };
+
+  for(let raw of lines){
+    const line = raw.replace(/\s+$/,'');
+
+    if(/^```/.test(line)){
+      flushPara();
+      if(!inCode){ out.push('<pre><code>'); inCode = true; }
+      else { out.push('</code></pre>'); inCode = false; }
+      continue;
+    }
+    if(inCode){ out.push(esc(raw)); continue; }
+
+    // 가이드는 표를 <table> 태그로 직접 쓴다. 그대로 통과시킨다.
+    if(/^<table|^<tr|^<\/table>/.test(line)){
+      flushPara();
+      out.push(raw.replace(/<td>([^<]*)<\/td>/g, (m,a) => '<td>'+inline(a)+'</td>'));
+      inTable = /^<table/.test(line) ? true : (/^<\/table>/.test(line) ? false : inTable);
+      continue;
+    }
+
+    if(/^---\s*$/.test(line)){ flushPara(); out.push('<hr>'); continue; }
+    if(/^>\s?/.test(line)){ flushPara(); out.push('<blockquote>'+inline(line.replace(/^>\s?/,''))+'</blockquote>'); continue; }
+
+    const h = line.match(/^(#{1,3})\s+(.*)$/);
+    if(h){
+      flushPara();
+      const lv = h[1].length;
+      const txt = h[2];
+      // "## rule_id ⭐ (날짜 추가)" 에서 룰 이름만 뽑아 id 로 쓴다.
+      let id = '';
+      if(lv === 2){
+        const m = txt.match(/^([a-z0-9_]+)/);
+        if(m) id = m[1];
+      }
+      out.push('<h'+lv+(id ? ' id="'+id+'"' : '')+'>'+inline(txt)+'</h'+lv+'>');
+      continue;
+    }
+
+    const li = line.match(/^[-*]\s+(.*)$/);
+    if(li){ flushPara(); out.push('<ul><li>'+inline(li[1])+'</li></ul>'); continue; }
+
+    if(line === ''){ flushPara(); continue; }
+    para.push(inline(line));
+  }
+  flushPara();
+  if(inCode) out.push('</code></pre>');
+  return out.join('\n');
+}
+
+function jumpToHash(){
+  const id = decodeURIComponent(location.hash.replace(/^#/,''));
+  if(!id) return;
+  let el = document.getElementById(id);
+  if(!el){
+    // "## a · b" 처럼 한 제목이 여러 룰을 다루는 경우가 있다.
+    const heads = Array.from(document.querySelectorAll('.wrap h2'));
+    el = heads.find(h => h.textContent.includes(id));
+  }
+  if(!el) return;
+  el.scrollIntoView({ block:'start' });
+  el.classList.add('hit');
+  setTimeout(() => el.classList.remove('hit'), 4000);
+}
+
+function filterDoc(q){
+  const heads = Array.from(document.querySelectorAll('.wrap h2'));
+  if(!q){ heads.forEach(h => h.classList.remove('hit')); return; }
+  const low = q.toLowerCase();
+  let first = null;
+  heads.forEach(h => {
+    const hit = h.textContent.toLowerCase().includes(low);
+    h.classList.toggle('hit', hit);
+    if(hit && !first) first = h;
+  });
+  if(first) first.scrollIntoView({ block:'start' });
+}
+
+(async function(){
+  const doc = document.getElementById('doc');
+  try{
+    const r = await fetch('/api/guide');
+    const d = await r.json();
+    if(!d.md){ doc.innerHTML = '<div class="empty">가이드 파일을 찾을 수 없습니다<br><br>alert-guide.example.md 를 alert-guide.md 로 복사해 프로그램 폴더(dashboard 의 상위 폴더)에 두세요</div>'; return; }
+    doc.innerHTML = mdToHtml(d.md);
+    jumpToHash();
+  }catch(e){
+    doc.innerHTML = '<div class="empty">불러오지 못했습니다: '+esc(e.message||e)+'</div>';
+  }
+})();
+
+window.addEventListener('hashchange', jumpToHash);
+document.getElementById('q').addEventListener('input', e => filterDoc(e.target.value));
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "servermon-dashboard",
+  "version": "0.1.0",
+  "description": "ServerMon local dashboard - reads monitoring.db (uses built-in node:sqlite)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
