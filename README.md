@@ -76,3 +76,7 @@ Invoke-SqliteQuery -DataSource $db -Query 'SELECT * FROM alerts WHERE state=''ac
 ```
 
 변경 이력은 `CHANGELOG.md` 를 보세요.
+
+## 설계 노트
+
+설계 판단(결정 / 대안 / 선택과 이유 / 트레이드오프 / 검증 / 처음엔 몰랐던 것)은 [docs/DESIGN_NOTES.md](docs/DESIGN_NOTES.md) 에 정리했다.
